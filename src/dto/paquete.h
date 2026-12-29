@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -19,4 +20,5 @@ struct PaqueteDto
     std::vector<std::string> claves;
     std::string iconoTema;
     std::string escritorio; // su archivo .desktop
+    int64_t bytes = 0; // instalado, si se sabe
 };

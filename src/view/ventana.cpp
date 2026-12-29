@@ -3,6 +3,7 @@
 #include "base/signal.h"
 #include "ui/window_header.h"
 #include "util/recursos.h"
+#include "view/acerca.h"
 #include "view/glifos.h"
 
 using namespace cutefish;
@@ -205,9 +206,14 @@ Ventana::Ventana(const std::string& usuario, const std::vector<CategoriaDto>& ca
     entrada("inicio", "Inicio", "as-inicio", ui::accent::blue);
     entrada("categorias", "Categorías", "as-categorias", ui::accent::orange);
     entrada("cutefish", "Apps Cutefish", "as-marca", ui::accent::pink);
+    entrada("temas", "Temas", "as-temas", ui::accent::red);
     entrada("instaladas", "Instaladas", "as-instaladas", ui::accent::green);
     entrada("actualizaciones", "Actualizaciones", "as-actualizar", ui::accent::purple);
     lateral->addStretch();
+    lateral->addChild<Entrada>("acerca", "Acerca de", "as-acerca", ui::accent::grey)->alPulsar = [this] {
+        if (alAcercaDe)
+            alAcercaDe();
+    };
     m_actividad = lateral->addChild<Actividad>();
 
     auto* contenido = cuerpo->addChild<ui::Column>();
@@ -215,6 +221,7 @@ Ventana::Ventana(const std::string& usuario, const std::vector<CategoriaDto>& ca
     m_paginas["inicio"] = m_inicio = contenido->addChild<PaginaInicio>(usuario, m_acciones);
     m_paginas["categorias"] = m_categorias = contenido->addChild<PaginaCategorias>(categorias);
     m_paginas["cutefish"] = m_propias = contenido->addChild<PaginaPropias>(m_acciones);
+    m_paginas["temas"] = m_temas = contenido->addChild<PaginaTemas>(m_acciones);
     m_paginas["resultados"] = m_resultados = contenido->addChild<PaginaResultados>(m_acciones);
     m_paginas["instaladas"] = m_instaladas =
         contenido->addChild<PaginaPaquetes>(PaginaPaquetes::Modo::Instaladas, m_acciones);
@@ -269,12 +276,18 @@ void Ventana::refrescar()
 }
 
 void Ventana::preguntar(const std::string& titulo, const std::string& texto, const std::string& boton,
-                        std::function<void()> alAceptar)
+                        std::function<void()> alAceptar, bool destructivo)
 {
     m_pregunta = std::make_unique<ui::ConfirmDialog>(&m_window, titulo, texto);
     m_pregunta->setConfirmText(boton);
     m_pregunta->setCancelText("Cancelar");
-    m_pregunta->setDestructive(true);
+    m_pregunta->setDestructive(destructivo);
     m_pregunta->onAccepted = std::move(alAceptar);
     m_pregunta->show();
+}
+
+void Ventana::mostrarAcerca(std::function<void(const std::string&)> alAbrirWeb)
+{
+    m_acerca = crearAcerca(&m_window, std::move(alAbrirWeb));
+    m_acerca->show();
 }

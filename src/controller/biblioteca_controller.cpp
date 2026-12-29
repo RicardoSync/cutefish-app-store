@@ -78,9 +78,10 @@ EstadoAppDto BibliotecaController::estado(const std::string& id) const
         if (incluye(op))
             return {Fase::EnCola, -1, {}};
     }
-    if (!instalada(id))
-        return {Fase::NoInstalada, -1, {}};
-    return {pendiente ? Fase::Actualizable : Fase::Instalada, -1, {}};
+    // Los paquetes del sistema y los componentes se actualizan sin estar entre las apps.
+    if (pendiente)
+        return {Fase::Actualizable, -1, {}};
+    return {instalada(id) ? Fase::Instalada : Fase::NoInstalada, -1, {}};
 }
 
 std::string BibliotecaController::equivalente(const std::string& id) const
@@ -105,6 +106,7 @@ std::optional<ActividadDto> BibliotecaController::actividad() const
     a.nombre = op.nombre;
     a.titulo = std::string(op.tipo == TipoOperacion::Instalar      ? "Instalando "
                                : op.tipo == TipoOperacion::Eliminar ? "Eliminando "
+                               : op.tipo == TipoOperacion::Limpiar  ? "Quitando "
                                                                     : "Actualizando ")
         + op.nombre;
     a.avance = m_actual->avance;
@@ -140,6 +142,26 @@ void BibliotecaController::instalar(const std::string& id, const std::string& no
 {
     if (estado(id).fase == EstadoAppDto::Fase::NoInstalada)
         pedir({TipoOperacion::Instalar, id, nombre, {}, {}, origenDe(id), {}});
+}
+
+void BibliotecaController::instalarArchivo(const ArchivoDto& a)
+{
+    using Fase = EstadoAppDto::Fase;
+    const Fase fase = estado(a.id).fase;
+    if (fase == Fase::NoInstalada || fase == Fase::Instalada || fase == Fase::Actualizable)
+        pedir({TipoOperacion::Instalar, a.id, a.nombre, {}, {}, origenDe(a.id), {}, a.ruta});
+}
+
+void BibliotecaController::consultarSinUso(std::function<void(const ListaPaquetes&)> alSaber)
+{
+    m_sinUso = m_consultas.run([this] { return m_dao.sinUso(); }, [alSaber = std::move(alSaber)](ListaPaquetes r) { alSaber(r); });
+}
+
+void BibliotecaController::limpiar(const std::vector<std::string>& instalaciones)
+{
+    const auto igual = [](const OperacionDto& op) { return op.tipo == TipoOperacion::Limpiar; };
+    if (!(m_actual && igual(m_actual->operacion)) && std::none_of(m_cola.begin(), m_cola.end(), igual))
+        pedir({TipoOperacion::Limpiar, {}, "los componentes sin uso", {}, {}, Origen::Flathub, instalaciones});
 }
 
 void BibliotecaController::actualizar(const std::string& id)

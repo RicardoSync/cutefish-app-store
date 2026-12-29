@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(cutefish-app-store VERSION 0.1.0 LANGUAGES CXX)
+project(cutefish-app-store VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,6 +14,7 @@ add_library(tienda STATIC
   src/controller/biblioteca_controller.cpp
   src/controller/imagenes_controller.cpp
   src/controller/tienda_controller.cpp
+  src/dao/archivo_dao.cpp
   src/dao/aviso_dao.cpp
   src/dao/catalogo_dao.cpp
   src/dao/catalogos_dao.cpp
@@ -27,11 +28,14 @@ add_library(tienda STATIC
   src/dao/packagekit.cpp
   src/dao/propias_dao.cpp
   src/dao/propias_gestor_dao.cpp
+  src/dao/temas_dao.cpp
   src/dao/usuario_dao.cpp
   src/util/orden.cpp
+  src/util/permisos.cpp
   src/util/recursos.cpp
   src/util/texto.cpp
   src/util/yaml.cpp
+  src/view/acerca.cpp
   src/view/barra_superior.cpp
   src/view/componentes.cpp
   src/view/glifos.cpp
@@ -41,6 +45,7 @@ add_library(tienda STATIC
   src/view/ventana.cpp)
 target_include_directories(tienda PUBLIC src)
 target_link_libraries(tienda PUBLIC Cutefish::Toolkit util)
+target_compile_definitions(tienda PRIVATE APP_VERSION="${PROJECT_VERSION}")
 target_compile_options(tienda PRIVATE -Wall -Wextra)
 
 add_executable(cutefish-app-store src/main.cpp)
@@ -54,13 +59,20 @@ target_link_libraries(pruebas PRIVATE tienda)
 add_test(NAME pruebas COMMAND pruebas)
 
 install(TARGETS cutefish-app-store DESTINATION ${CMAKE_INSTALL_BINDIR})
-# Con la ruta entera: el escritorio no siempre tiene ~/.local/bin en su PATH.
-set(PROGRAMA "${CMAKE_INSTALL_FULL_BINDIR}/cutefish-app-store")
-configure_file(data/cutefish-app-store.desktop cutefish-app-store.desktop @ONLY)
+# Con la ruta entera: el escritorio no siempre tiene ~/.local/bin en su PATH. Se
+# decide al instalar: el paquete va a /usr aunque build/ se configurara con otro prefijo.
+install(CODE "
+  set(PROGRAMA \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/cutefish-app-store\")
+  if(PROGRAMA MATCHES \"/_CPack_Packages/\")
+    set(PROGRAMA \"/usr/${CMAKE_INSTALL_BINDIR}/cutefish-app-store\")
+  endif()
+  configure_file(\"${CMAKE_SOURCE_DIR}/data/cutefish-app-store.desktop\" \"${CMAKE_BINARY_DIR}/cutefish-app-store.desktop\" @ONLY)")
 install(FILES ${CMAKE_BINARY_DIR}/cutefish-app-store.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 # Solo lo que carga el programa; el icono va aparte, en hicolor.
-install(FILES recursos/logo-con-nombre-claro.svg recursos/logo-con-nombre-oscuro.svg
+install(FILES recursos/cutefish-app-store.svg recursos/logo-con-nombre-claro.svg recursos/logo-con-nombre-oscuro.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/cutefish-app-store/recursos)
+# El de las notificaciones, con la ruta entera.
+install(FILES recursos/png/cutefish-app-store-128.png DESTINATION ${CMAKE_INSTALL_DATADIR}/cutefish-app-store/recursos/png)
 install(DIRECTORY recursos/apps DESTINATION ${CMAKE_INSTALL_DATADIR}/cutefish-app-store/recursos)
 install(FILES recursos/cutefish-app-store.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 foreach(lado 16 22 24 32 48 64 128 256 512)
@@ -81,8 +93,8 @@ set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Ing. Ricardo Escobedo <RicardoSync@users.no
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE https://github.com/RicardoSync/cutefish-app-store)
 set(CPACK_DEBIAN_PACKAGE_SECTION admin)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "ca-certificates, curl, flatpak, hicolor-icon-theme, packagekit")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "cutefish-desktop")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "ca-certificates, curl, hicolor-icon-theme, packagekit")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "cutefish-desktop, flatpak")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "Tienda de apps para el escritorio Cutefish
 Busca, instala, actualiza y elimina apps de Flathub y de los repositorios de
 Debian desde una sola ventana, y trae las apps hechas para Cutefish. Muestra

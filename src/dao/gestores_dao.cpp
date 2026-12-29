@@ -50,7 +50,26 @@ RespuestaDto<std::vector<std::string>> GestoresDao::arrastra(const std::string& 
 
 ResultadoDto GestoresDao::ejecutar(const OperacionDto& op, const AlAvanzar& alAvanzar, const std::atomic<bool>& cancelar)
 {
+    if (op.tipo == TipoOperacion::Instalar && origenDe(op.id) == Origen::Flathub && !disponible(Origen::Flathub)) {
+        if (const ResultadoDto r = ponerFlatpak(alAvanzar, cancelar); !r.bien)
+            return r;
+    }
     return de(op.tipo == TipoOperacion::ActualizarTodo ? op.origen : origenDe(op.id)).ejecutar(op, alAvanzar, cancelar);
+}
+
+ResultadoDto GestoresDao::ponerFlatpak(const AlAvanzar& alAvanzar, const std::atomic<bool>& cancelar)
+{
+    alAvanzar(-1, "Instalando Flatpak");
+    // Sin cifra: el avance que se enseña es el de la app.
+    ResultadoDto r = m_debian.ejecutar({TipoOperacion::Instalar, idDebian("flatpak"), "Flatpak", {}, {}, Origen::Debian, {}},
+                                       [&](double, const std::string&) { alAvanzar(-1, "Instalando Flatpak"); }, cancelar);
+    if (!r.bien && !r.cancelado)
+        r.mensaje = "falta Flatpak y no se pudo instalar. " + r.mensaje;
+    else if (r.bien && !disponible(Origen::Flathub))
+        r = {false, "Flatpak se instaló, pero no se encuentra su programa."};
+    if (r.bien)
+        alAvanzar(-1, "Preparando Flathub");
+    return r;
 }
 
 void GestoresDao::abrir(const PaqueteDto& p) { de(origenDe(p.id)).abrir(p); }

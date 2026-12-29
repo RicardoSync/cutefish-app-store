@@ -10,6 +10,7 @@
 #include "dto/categoria.h"
 #include "dto/ficha.h"
 #include "dto/paquete.h"
+#include "dto/tema.h"
 #include "ui/button.h"
 #include "view/componentes.h"
 
@@ -62,6 +63,32 @@ private:
     std::vector<std::pair<std::string, componentes::BotonEstado*>> m_botones;
 };
 
+// Los temas del escritorio, con su captura.
+class PaginaTemas : public cutefish::ui::Column
+{
+public:
+    explicit PaginaTemas(const componentes::AccionesApp& acciones);
+    void setCargando();
+    void setError(const std::string& mensaje);
+    void setTemas(const TemasDto& temas);
+    // Mientras se baja o se pone uno no se puede pedir otro.
+    void setOcupado(bool ocupado);
+    std::function<void(const TemaDto&)> alAplicar;
+    std::function<void(const TemaDto&)> alQuitar;
+    std::function<void()> alOriginal;
+    std::function<void()> alBuscar;
+
+private:
+    const componentes::AccionesApp& m_acciones;
+    cutefish::ui::Label* m_detalle;
+    cutefish::ui::BusyIndicator* m_giro;
+    cutefish::ui::Button* m_buscar;
+    cutefish::ui::Button* m_original;
+    cutefish::ui::Column* m_lista;
+    // Los que se pueden pulsar cuando no hay nada en marcha.
+    std::vector<cutefish::ui::Button*> m_botones;
+};
+
 // Los resultados de una búsqueda o de una categoría.
 class PaginaResultados : public cutefish::ui::Column
 {
@@ -85,6 +112,7 @@ public:
     void setOcupado(bool ocupado);
     void refrescar();
     std::function<void(const PaqueteDto&)> alEliminar;
+    std::function<void()> alLimpiar;
     std::function<void()> alActualizarTodo;
     std::function<void()> alBuscar;
 
@@ -95,7 +123,8 @@ private:
     cutefish::ui::BusyIndicator* m_giro;
     cutefish::ui::Button* m_todo = nullptr;
     cutefish::ui::Button* m_buscar = nullptr;
-    componentes::Rejilla* m_lista;
+    // Una rejilla, o una por grupo con su título.
+    cutefish::ui::Column* m_lista;
     std::vector<std::pair<std::string, componentes::BotonEstado*>> m_botones;
     std::vector<cutefish::ui::Button*> m_eliminar;
     size_t m_cuantos = 0;

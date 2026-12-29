@@ -7,11 +7,15 @@
 
 #include "controller/biblioteca_controller.h"
 #include "controller/tienda_controller.h"
+#include "dao/archivo_dao.h"
 #include "dao/catalogos_dao.h"
 #include "dao/debian_gestor_dao.h"
 #include "dao/flatpak_dao.h"
 #include "dao/gestores_dao.h"
 #include "dao/propias_gestor_dao.h"
+#include "dao/temas_dao.h"
+#include "base/hash.h"
+#include "base/paths.h"
 #include "ui/application.h"
 #include "ui/test_driver.h"
 #include "util/orden.h"
@@ -234,9 +238,9 @@ static void probarPropias(const std::string& d)
     COMPROBAR(v.version == "1.2.0" && v.url == base + "a.deb" && v.sha256 == "ab" && v.bytes == 12);
     COMPROBAR(PropiasDao::leer(json("https://otro/a.deb", "sha256:ab"), r).url.empty());
     COMPROBAR(PropiasDao::leer(json(base + "a.deb", ""), r).url.empty() && PropiasDao::leer("<html>", r).url.empty());
-    COMPROBAR(PropiasDao::fichas().size() == 2);
+    COMPROBAR(PropiasDao::fichas().size() == 3);
     for (const FichaDto& f : PropiasDao::fichas())
-        COMPROBAR(esPropia(f.app.id) && fs::exists(f.app.iconoTema) && !DebianGestorDao::protegido(paqueteDe(f.app.id)));
+        COMPROBAR(esPropia(f.app.id) && fs::exists(f.app.iconoTema) && DebianGestorDao::protegido(paqueteDe(f.app.id)) == (f.app.id == kEstaTienda));
     COMPROBAR(DebianGestorDao::protegido("cutefish-app-store"));
 
     struct Propias : PropiasDao
@@ -300,7 +304,11 @@ static std::string flatpakDeMentira(const std::string& d)
     const std::string ruta = d + "/flatpak";
     std::ofstream(ruta) << "#!/bin/sh\nD='" << d << "'\necho \"$*\" >> \"$D/llamadas\"\n" << R"SH(
 case "$1" in
-list) cat "$D/lista";;
+list)
+  case "$*" in
+  *--all*) printf 'org.x.Vieja\t51\t1.1\302\240GB\norg.x.Vieja.Locale\t51\t400.5\302\240MB\n';;
+  *) cat "$D/lista";;
+  esac;;
 remotes) printf 'flathub\tsystem\n';;
 remote-ls) case "$*" in *--system*) cat "$D/nuevas";; esac;;
 install|update)
@@ -312,7 +320,12 @@ install|update)
   for p in 10 50 100; do printf '\rInstalando 1/2… █ %s%%  1 MB/s' $p; sleep 0.03; done
   for p in 10 50 100; do printf '\rInstalando 2/2… █ %s%%  1 MB/s' $p; sleep 0.03; done
   [ "$1" = install ] && printf 'a.b.Nueva\ta.b.Nueva/x86_64/stable\tNueva\t1.0\t5\302\240MB\tsystem\tr\n' >> "$D/lista";;
-uninstall) : > "$D/lista";;
+uninstall)
+  case "$*" in
+  "uninstall --unused --system") printf '\nThese are pinned:\n  runtime/x/y/1\n\n 1.\t   \torg.x.Vieja\t51\tr\n 2.\t   \torg.x.Vieja.Locale\t51\tr\n\nProceed? [Y/n]: n\n';;
+  *--unused*) echo "Nothing unused to uninstall";;
+  *) : > "$D/lista";;
+  esac;;
 esac
 exit 0
 )SH";
@@ -409,6 +422,38 @@ struct AvisosFalsos : AvisoDao
     void mostrar(const std::string& titulo, const std::string&) override { dichos.push_back(titulo); }
 };
 
+// GitHub y el escritorio, de mentira; los archivos, de verdad.
+struct TemasFalsos : TemasGithubDao
+{
+    using TemasGithubDao::TemasGithubDao;
+    std::map<std::string, std::string> web;
+    std::string puesto;
+    std::vector<std::string> puestos;
+    bool admite = true;
+    bool activo(std::string& id) override { id = puesto; return admite; }
+    bool poner(const std::string& id) override { puesto = id; puestos.push_back(id); return admite; }
+    RespuestaDto<std::string> pedir(const std::string& url) override
+    {
+        for (const auto& [fin, datos] : web) {
+            if (url.ends_with(fin))
+                return {datos, {}};
+        }
+        return {{}, "Sin red."};
+    }
+    // Publica «ana/vidrio» con ese look.json.
+    void publicar(const std::string& version, const std::string& extra = {})
+    {
+        const std::string look = R"({"schema":1,"name":"Vidrio","version":")" + version + "\"" + extra + "}";
+        const auto suma = base::CryptographicHash::hashHex(look, base::CryptographicHash::Algorithm::Sha256);
+        const auto uno = [&](const std::string& id, int formato) {
+            return R"({"id":")" + id + R"(","name":"Vidrio","description":"Claro","author":"ana","version":")" + version
+                + R"(","license":"MIT","schema":)" + std::to_string(formato) + R"(,"look_sha256":")" + suma + R"(","preview_sha256":"aa"})";
+        };
+        web["/main/packs/ana/vidrio/look.json"] = look;
+        web["/main/index.json"] = R"({"format":1,"looks":[)" + uno("ana/vidrio", 1) + "," + uno("../fuera", 1) + "," + uno("ana/futuro", 2) + "]}";
+    }
+};
+
 struct DockFalso : DockDao
 {
     int contador = 0;
@@ -425,13 +470,14 @@ static void probarTienda(const std::string& d)
     DockFalso dock;
     DebianFalso debian;
     AvisosFalsos avisos;
+    TemasFalsos temas(d + "/looks");
     GestoresDao gestor(flatpak, debian);
     BibliotecaController b(gestor);
-    TiendaController t(catalogo, b, dock, avisos, {}, "ricardo escobedo");
+    TiendaController t(catalogo, b, dock, avisos, temas, {}, "ricardo escobedo");
     ui::TestDriver ver(t.ventana().window(), [](const std::string& m) { ++fallos; std::printf("interfaz: %s\n", m.c_str()); });
     t.iniciar();
     COMPROBAR(b.instaladas().empty()); // aún no llega nada: no se bloqueó
-    COMPROBAR(espera([&] { return ver.shows("app:a.b.Nueva") && b.actualizaciones().size() == 2; }));
+    COMPROBAR(espera([&] { return ver.shows("app:a.b.Nueva") && b.actualizaciones().size() == 2 && b.instalada("a.b.Vieja"); }));
     COMPROBAR(catalogo.hilo != std::this_thread::get_id());
     COMPROBAR(ver.text("saludo").ends_with(", Ricardo") && ver.shows("destacada") && ver.showsText("Sin red"));
     COMPROBAR(ver.showsText("Sin lista.")); // falla una fuente y se ve la otra
@@ -439,13 +485,34 @@ static void probarTienda(const std::string& d)
     COMPROBAR(b.instalada("a.b.Vieja")->tamano == "2.1 MB" && dock.contador == 2);
     ver.click("seccion:actualizaciones");
     COMPROBAR(ver.text("detalle:actualizaciones") == "1 app y 1 componente compartido por actualizar");
+    // El componente sale en la lista y se actualiza solo.
+    const std::string plataforma = "org.x.Platform/x86_64/26";
+    COMPROBAR(ver.shows("paquete:" + plataforma) && ver.text("boton-paquete:" + plataforma) == "Actualizar");
+    ver.click("boton-paquete:" + plataforma);
+    COMPROBAR(b.estado(plataforma).fase == Fase::Trabajando && b.estado("a.b.Vieja").fase == Fase::Actualizable);
+    // Al terminar se vuelve a buscar: el flatpak de mentira la sigue ofreciendo.
+    COMPROBAR(espera([&] { return !b.actual() && !b.buscando() && b.actualizaciones().size() == 2; }));
+    COMPROBAR(leer(d + "/llamadas").find("update -y --system " + plataforma + "\n") != std::string::npos);
+
+    ver.click("seccion:acerca");
+    COMPROBAR(ver.dialog() != nullptr);
+    if (ui::Window* dialogo = ver.dialog()) {
+        std::string abierta;
+        t.alAbrirWeb = [&](const std::string& url) { abierta = url; };
+        ui::TestDriver acerca(*dialogo, [](const std::string& m) { ++fallos; std::printf("acerca: %s\n", m.c_str()); });
+        COMPROBAR(acerca.showsText("Ricardo Escobedo") && acerca.showsText("GPL-3.0"));
+        acerca.click("acerca:codigo");
+        COMPROBAR(abierta == "https://github.com/RicardoSync/cutefish-app-store");
+        t.ventana().cerrarAcerca();
+        COMPROBAR(espera([&] { return ver.dialog() == nullptr; }));
+    }
 
     // Instalar, con avance.
     ver.click("seccion:inicio");
     ver.click("boton:a.b.Nueva");
     COMPROBAR(b.estado("a.b.Nueva").fase == Fase::Trabajando);
     COMPROBAR(espera([&] { return !b.actual() && b.instaladas().size() == 4 && b.instalada("a.b.Nueva")->version == "1.0"; }));
-    COMPROBAR(!ver.shows("actividad") && avisos.dichos.size() == 1);
+    COMPROBAR(!ver.shows("actividad") && avisos.dichos.size() == 2);
     COMPROBAR(dock.maximo > 0.5 && dock.avance < 0);
     COMPROBAR(ver.text("boton:a.b.Nueva") == "Abrir");
     COMPROBAR(leer(d + "/llamadas").find("install -y --app --system flathub a.b.Nueva\n") != std::string::npos);
@@ -520,6 +587,21 @@ static void probarTienda(const std::string& d)
     ver.click("boton-propia:deb:cutefish-control-center");
     COMPROBAR(espera([&] { return !b.actual(); }) && debian.hecho.back() == "poner deb:cutefish-control-center");
 
+    // Temas: poner, volver al original y quitar.
+    temas.publicar("1.0.0");
+    ver.click("seccion:temas");
+    COMPROBAR(espera([&] { return ver.shows("aplicar-tema:ana/vidrio"); }) && !ver.shows("tema-original"));
+    ver.click("aplicar-tema:ana/vidrio");
+    COMPROBAR(espera([&] { return ver.shows("tema-original") && ver.text("aplicar-tema:ana/vidrio") == "En uso"; }));
+    COMPROBAR(ver.showsText("Tema «Vidrio» aplicado."));
+    ver.click("tema-original");
+    COMPROBAR(espera([&] { return ver.text("aplicar-tema:ana/vidrio") == "Aplicar"; }) && temas.puesto.empty());
+    ver.click("quitar-tema:ana/vidrio");
+    COMPROBAR(espera([&] { return !ver.shows("quitar-tema:ana/vidrio"); }) && ver.shows("tema:ana/vidrio"));
+    temas.admite = false;
+    ver.click("buscar-temas");
+    COMPROBAR(espera([&] { return ver.text("detalle:temas").starts_with("Este Cutefish todavía no admite"); }));
+
     // Una sola búsqueda al terminar de escribir.
     ver.focus("buscador");
     ver.typeText("gimp");
@@ -534,6 +616,223 @@ static void probarTienda(const std::string& d)
     COMPROBAR(espera([&] { return b.avance() > 0; }));
 }
 
+static void probarTemas(const std::string& d)
+{
+    for (const char* malo : {"", "a", "a/", "/b", "../b", "a/..", "a/b/c", "a b/c", "a/b?c"})
+        COMPROBAR(!TemasGithubDao::idValido(malo));
+    COMPROBAR(TemasGithubDao::idValido("gnugomez/lens") && TemasGithubDao::leerIndice("roto").empty());
+    const std::string bien = R"x(<svg><defs/><use href="#a"/><path fill="url(#b)"/></svg>)x";
+    COMPROBAR(TemasGithubDao::iconoValido("dark/camera.svg", bien) && TemasGithubDao::iconoValido("power-profile-balanced.svg", bien));
+    for (const char* malo : {"../x.svg", "dark/../x.svg", "x.png", "otra/x.svg", ".svg"})
+        COMPROBAR(!TemasGithubDao::iconoValido(malo, bien));
+    for (const char* malo : {"<svg><script/></svg>", "<svg><image/></svg>", "<svg><use href='https://x'/></svg>", "<svg a='url(x)'/>", "hola"})
+        COMPROBAR(!TemasGithubDao::iconoValido("camera.svg", malo));
+
+    const std::string carpeta = d + "/looks";
+    TemasFalsos t(carpeta);
+    COMPROBAR(!t.lista().bien()); // sin red ni nada bajado
+    t.publicar("1.0.0", R"(,"controlcenter":{"icons":"pack"})");
+    auto l = t.lista();
+    COMPROBAR(l.bien() && l.datos.temas.size() == 1 && l.datos.temas[0].instalada.empty());
+    // A medias no queda nada.
+    COMPROBAR(!t.aplicar(l.datos.temas[0]).bien && t.puestos.empty() && !fs::exists(carpeta + "/ana/vidrio"));
+    t.web["vidrio/icons?recursive=1"] = R"({"tree":[{"path":"dark","type":"tree"},{"path":"dark/camera.svg","type":"blob"}]})";
+    t.web["vidrio/icons/dark/camera.svg"] = bien;
+    COMPROBAR(t.aplicar(l.datos.temas[0]).bien && t.puesto == "ana/vidrio");
+    COMPROBAR(leer(carpeta + "/ana/vidrio/icons/dark/camera.svg") == bien);
+    // Una versión nueva reemplaza a la vieja entera; si no coincide la suma, se queda la que había.
+    t.publicar("1.10.0");
+    l = t.lista();
+    COMPROBAR(l.datos.temas[0].enUso && l.datos.temas[0].hayNueva());
+    const std::string bueno = t.web["/main/packs/ana/vidrio/look.json"];
+    t.web["/main/packs/ana/vidrio/look.json"] += " ";
+    COMPROBAR(!t.aplicar(l.datos.temas[0]).bien && leer(carpeta + "/ana/vidrio/look.json").find("1.0.0") != std::string::npos);
+    t.web["/main/packs/ana/vidrio/look.json"] = bueno;
+    COMPROBAR(t.aplicar(l.datos.temas[0]).bien && leer(carpeta + "/ana/vidrio/look.json") == bueno && !fs::exists(carpeta + "/ana/vidrio/icons"));
+    // Uno propio más avanzado no se pisa.
+    t.publicar("1.9.0");
+    COMPROBAR(!t.lista().datos.temas[0].hayNueva());
+    // Sin red se ve lo bajado.
+    t.web.clear();
+    l = t.lista();
+    COMPROBAR(l.bien() && !l.aviso.empty() && l.datos.temas.size() == 1 && l.datos.temas[0].sha256.empty() && l.datos.temas[0].enUso);
+    COMPROBAR(t.quitar(l.datos.temas[0]).bien && t.puesto.empty() && fs::is_empty(carpeta));
+}
+
+static void probarPermisos()
+{
+    const auto de = [](const std::string& p) {
+        return FlathubCatalogoDao::leerFicha(R"({"id":"a.b.C"})", R"({"metadata":)" + p + "}").datos;
+    };
+    const auto titulos = [](const FichaDto& f) {
+        std::string s;
+        for (const PermisoDto& p : f.permisos)
+            s += (p.amplio ? "!" : "") + p.titulo + (p.titulo == "Algunas carpetas" ? "=" + p.detalle : "") + ";";
+        return s;
+    };
+    COMPROBAR(titulos(de(R"({"permissions":{"shared":["ipc","network"],"sockets":["fallback-x11","pulseaudio","wayland"],"devices":["all"],"filesystems":["xdg-run/pipewire-0","host"],"session-bus":{"talk":["org.freedesktop.Flatpak"]}}})"))
+              == "!Salir del aislamiento;!Todos tus archivos;!Cámara y dispositivos;Internet;Sonido y micrófono;");
+    COMPROBAR(titulos(de(R"({"permissions":{"devices":["dri"],"sockets":["x11"],"filesystems":["xdg-download:ro","!home","/mnt"]}})"))
+              == "Algunas carpetas=Descargas, /mnt;!Pantalla (X11);Tarjeta gráfica;");
+    COMPROBAR(de(R"({"permissions":{"filesystems":["host:ro"]}})").permisos[0].detalle == "Puede leerlos");
+    COMPROBAR(titulos(de(R"({"permissions":{"filesystems":["host:ro","home"]}})")) == "!Todos tus archivos;!Tu carpeta personal;");
+    COMPROBAR(de("{}").conPermisos && de("{}").permisos.empty() && !de("null").conPermisos);
+}
+
+static void probarArchivos(const std::string& d)
+{
+    // Un .deb de verdad, hecho aquí.
+    fs::create_directories(d + "/p/DEBIAN");
+    std::ofstream(d + "/p/DEBIAN/control") << "Package: prueba-tienda\nVersion: 1.2-1\nArchitecture: all\nInstalled-Size: 2000\n"
+                                              "Maintainer: Alguien <a@ejemplo.org>\nDescription: Una prueba\n Con más texto.\n";
+    const std::string deb = d + "/con espacio.deb";
+    COMPROBAR(orden::ejecutar({"dpkg-deb", "--root-owner-group", "-b", d + "/p", deb}, std::chrono::seconds(20)).codigo == 0);
+    const auto a = archivo_dao::leer(deb);
+    COMPROBAR(a.bien() && a.datos.id == "deb:prueba-tienda" && a.datos.version == "1.2-1" && a.datos.bytes == 2048000);
+    COMPROBAR(a.datos.resumen == "Una prueba" && a.datos.instalada.empty() && a.datos.ruta == deb);
+    std::ofstream(d + "/roto.deb") << "nada";
+    COMPROBAR(!archivo_dao::leer(d + "/roto.deb").bien() && !archivo_dao::leer(d + "/no-existe.deb").bien() && !archivo_dao::leer("--x").bien());
+
+    const auto r = archivo_dao::leerRef("[Flatpak Ref]\nName=org.gimp.GIMP\nTitle=GIMP from flathub\nUrl=https://dl.flathub.org/repo/\nGPGKey=ab=\n");
+    COMPROBAR(r.bien() && r.datos.deFlathub && r.datos.firmado && r.datos.nombre == "GIMP");
+    const auto otro = archivo_dao::leerRef("[Flatpak Ref]\nName=a.b.Otra\nUrl=https://dl.flathub.org/repo/../otro\n[X]\nName=z\n");
+    COMPROBAR(otro.bien() && !otro.datos.deFlathub && !otro.datos.firmado && otro.datos.id == "a.b.Otra");
+    for (const char* malo : {"", "Name=a.b.C\nUrl=https://x", "[Flatpak Ref]\nName=--user\nUrl=https://x", "[Flatpak Ref]\nName=deb:vlc\nUrl=https://x",
+                             "[Flatpak Ref]\nName=a.b.C\nUrl=http://x"})
+        COMPROBAR(!archivo_dao::leerRef(malo).bien());
+
+    // Desde la ventana: pregunta y solo instala al aceptar.
+    struct Debian : DebianFalso
+    {
+        std::string archivo;
+        ResultadoDto ejecutar(const OperacionDto& op, const AlAvanzar&, const std::atomic<bool>&) override
+        {
+            hecho.push_back(op.id);
+            archivo = op.archivo;
+            for (PaqueteDto& p : hay) {
+                if (p.id == op.id)
+                    p.version = "0.9";
+            }
+            return {};
+        }
+    } debian;
+    PaqueteDto tienda;
+    tienda.id = std::string(kEstaTienda);
+    tienda.nombre = "App Store";
+    tienda.version = "0.1.0";
+    debian.hay.push_back(tienda);
+    FlatpakOrdenDao flatpak(flatpakDeMentira(d));
+    GestoresDao g(flatpak, debian);
+    CatalogoFalso catalogo;
+    DockFalso dock;
+    AvisosFalsos avisos;
+    TemasFalsos temas(d + "/looks");
+    BibliotecaController b(g);
+    TiendaController t(catalogo, b, dock, avisos, temas, {}, "x");
+    ui::TestDriver ver(t.ventana().window(), [](const std::string& m) { ++fallos; std::printf("archivos: %s\n", m.c_str()); });
+    const auto espera = [](auto c) { return ui::TestDriver::waitFor(c, std::chrono::seconds(8)); };
+    const auto aceptar = [&](const std::string& dice, const std::string& boton) {
+        COMPROBAR(espera([&] { return ver.dialog() != nullptr; }));
+        if (ui::Window* dialogo = ver.dialog()) {
+            ui::TestDriver v(*dialogo, [](const std::string& m) { ++fallos; std::printf("diálogo: %s\n", m.c_str()); });
+            COMPROBAR(v.showsText(dice));
+            v.clickText(boton);
+        }
+        COMPROBAR(espera([&] { return ver.dialog() == nullptr; }));
+    };
+    t.iniciar();
+    COMPROBAR(espera([&] { return b.instalada(tienda.id) && !b.buscando(); }));
+    t.abrirArchivo(deb);
+    COMPROBAR(espera([&] { return ver.dialog() != nullptr; }) && debian.hecho.empty());
+    aceptar("¿Instalar prueba-tienda?", "Instalar");
+    COMPROBAR(espera([&] { return !b.actual() && debian.archivo == deb; }));
+
+    std::ofstream(d + "/otra.flatpakref") << "[Flatpak Ref]\nName=a.b.Nueva\nTitle=Otra\nUrl=https://ejemplo.org/repo\n";
+    t.abrirArchivo(d + "/otra.flatpakref");
+    aceptar("¿Instalar Otra?", "Instalar");
+    COMPROBAR(espera([&] { return !b.actual() && b.instalada("a.b.Nueva"); }));
+    COMPROBAR(leer(d + "/llamadas").find("install -y --system --from " + d + "/otra.flatpakref\n") != std::string::npos);
+
+    // Limpiar: enseña qué es y cuánto ocupa, y solo toca donde sobra algo.
+    const auto sobra = g.sinUso();
+    COMPROBAR(sobra.datos.size() == 2 && sobra.datos[0].nombre == "org.x.Vieja" && sobra.datos[0].bytes + sobra.datos[1].bytes == 1500500000);
+    ver.click("seccion:instaladas");
+    COMPROBAR(!ver.shows("eliminar:" + tienda.id) && ver.shows("eliminar:deb:primera"));
+    ver.click("limpiar");
+    aceptar("¿Quitar lo que no se usa?", "Limpiar");
+    COMPROBAR(espera([&] { return !b.actual() && ver.showsText("Limpieza terminada."); }));
+    const std::string llamadas = leer(d + "/llamadas");
+    COMPROBAR(llamadas.find("uninstall --unused -y --system\n") != std::string::npos && llamadas.find("--unused -y --user") == std::string::npos);
+
+    // La tienda cambia de versión: ofrece reiniciarse.
+    bool reinicia = false;
+    t.alReiniciar = [&] { reinicia = true; };
+    ArchivoDto nueva;
+    nueva.id = tienda.id;
+    nueva.nombre = "App Store";
+    nueva.ruta = deb;
+    b.instalarArchivo(nueva);
+    aceptar("App Store se actualizó", "Reiniciar");
+    COMPROBAR(reinicia);
+}
+
+// Sin flatpak: la tienda lo instala, añade Flathub y sigue con la app.
+static void probarSinFlatpak(const std::string& d)
+{
+    struct Debian : DebianFalso
+    {
+        std::string carpeta;
+        bool falla = true;
+        ResultadoDto ejecutar(const OperacionDto& op, const AlAvanzar&, const std::atomic<bool>&) override
+        {
+            hecho.push_back(op.id);
+            if (falla)
+                return {false, "No se dio la contraseña."};
+            const std::string ruta = flatpakDeMentira(carpeta);
+            // Recién instalado no tiene Flathub.
+            std::string guion = leer(ruta);
+            const std::string remoto = "printf 'flathub\\tsystem\\n'";
+            const size_t p = guion.find(remoto);
+            COMPROBAR(p != std::string::npos);
+            std::ofstream(ruta) << guion.replace(p, remoto.size(), ":");
+            return {};
+        }
+    } debian;
+    debian.carpeta = d;
+    FlatpakOrdenDao flatpak(d + "/flatpak");
+    GestoresDao g(flatpak, debian);
+    const std::atomic<bool> no = false;
+    const AlAvanzar a = [](double, const std::string&) {};
+    const OperacionDto op {TipoOperacion::Instalar, "a.b.Nueva", "Nueva", {}, {}, Origen::Flathub, {}};
+    COMPROBAR(!g.disponible(Origen::Flathub) && g.disponible(Origen::Debian));
+    COMPROBAR(flatpak.instaladas().bien() && flatpak.actualizaciones(false).bien());
+    const auto mal = g.ejecutar(op, a, no);
+    COMPROBAR(!mal.bien && mal.mensaje == "falta Flatpak y no se pudo instalar. No se dio la contraseña.");
+    debian.falla = false;
+    {
+        // Pregunta antes de instalarlo.
+        const auto espera = [](auto c) { return ui::TestDriver::waitFor(c, std::chrono::seconds(8)); };
+        CatalogoFalso catalogo;
+        DockFalso dock;
+        AvisosFalsos avisos;
+        TemasFalsos temas(d + "/looks");
+        BibliotecaController b(g);
+        TiendaController t(catalogo, b, dock, avisos, temas, {}, "x");
+        ui::TestDriver ver(t.ventana().window(), [](const std::string& m) { ++fallos; std::printf("sin flatpak: %s\n", m.c_str()); });
+        t.iniciar();
+        COMPROBAR(espera([&] { return ver.shows("boton:a.b.Nueva"); }));
+        ver.click("boton:a.b.Nueva");
+        COMPROBAR(ver.dialog() != nullptr && !b.actual());
+        if (ui::Window* dialogo = ver.dialog())
+            ui::TestDriver(*dialogo, [](const std::string&) { ++fallos; }).clickText("Instalar");
+        COMPROBAR(espera([&] { return !b.actual() && b.instalada("a.b.Nueva"); }));
+    }
+    COMPROBAR(g.disponible(Origen::Flathub) && debian.hecho.back() == "deb:flatpak");
+    const std::string llamadas = leer(d + "/llamadas");
+    COMPROBAR(llamadas.find("remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo\n") != std::string::npos);
+    COMPROBAR(llamadas.find("install -y --app --user flathub a.b.Nueva\n") != std::string::npos);
+}
+
 int main(int argc, char** argv)
 {
     ui::Application app(argc, argv, ui::Application::Platform::Headless);
@@ -544,6 +843,12 @@ int main(int argc, char** argv)
     fs::create_directories(d);
     probarPropias(d);
     probarTienda(d);
+    probarPermisos();
+    probarTemas(d + "/temas");
+    fs::create_directories(d + "/archivos");
+    probarArchivos(d + "/archivos");
+    fs::create_directories(d + "/sin");
+    probarSinFlatpak(d + "/sin");
     fs::remove_all(d);
     // Al cerrar no se espera a lo que siga en marcha.
     const auto antes = std::chrono::steady_clock::now();

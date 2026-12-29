@@ -17,7 +17,7 @@ Necesitas Debian 13 de 64 bits (amd64) con el escritorio Cutefish. Descarga el
 e instálalo desde la carpeta donde quedó:
 
 ```sh
-sudo apt install ./cutefish-app-store-0.1.0.deb
+sudo apt install ./cutefish-app-store-0.2.0.deb
 ```
 
 `apt` trae lo que falte. Aparece en el lanzador como **App Store**. Para quitarla:
@@ -29,14 +29,19 @@ sudo apt install ./cutefish-app-store-0.1.0.deb
 |---------------------|----------------------------------------------------------------------|
 | **Inicio**          | Saludo, fecha, hora y las apps populares y en tendencia de Flathub.  |
 | **Categorías**      | Flathub y Debian a la vez, con filtro. También el buscador.          |
-| **Apps Cutefish**   | Apolo Cutefish y Control Center, en su última versión publicada.     |
-| **Instaladas**      | Tus apps de Flatpak y `.deb`, para abrirlas o eliminarlas.           |
-| **Actualizaciones** | Una por una o todas a la vez.                                        |
+| **Apps Cutefish**   | Apolo Cutefish, Control Center y la propia tienda, siempre al día.   |
+| **Temas**           | Los temas de Cutefish publicados en GitHub: ponerlos y quitarlos.    |
+| **Instaladas**      | Tus apps, para abrirlas o eliminarlas, y **Limpiar** lo que sobra.   |
+| **Actualizaciones** | La lista completa, por grupos: una por una o todas a la vez.         |
 
 - Una app que está en Flathub y en Debian sale una sola vez; en su ficha se elige
   desde dónde instalarla.
 - **Avance**: en la tarjeta de abajo a la izquierda, en la ficha y en la barra
   superior, donde también se puede cancelar. Al terminar avisa con una notificación.
+- **Sin Flatpak**: al instalar la primera app de Flathub ofrece instalarlo y añade Flathub.
+- **Archivos**: abre los `.deb` y los `.flatpakref` con doble clic y pregunta antes de instalar.
+- **Permisos**: la ficha de cada app de Flathub dice qué puede usar (archivos, cámara, red…).
+- **Se actualiza sola**: avisa cuando hay una versión nueva de la tienda, la instala y ofrece reiniciarse.
 - **Dock**: menú propio y número de actualizaciones.
 
 El resto de este documento es para quien quiera modificar el programa.
@@ -54,7 +59,7 @@ Para crear el paquete:
 
     cpack --config build/CPackConfig.cmake
 
-`--seccion cutefish` (o `inicio`, `categorias`, `instaladas`, `actualizaciones`)
+`--seccion cutefish` (o `inicio`, `categorias`, `temas`, `instaladas`, `actualizaciones`)
 abre en esa página; si ya está abierta, la reutiliza.
 
 ## Apps Cutefish
@@ -64,6 +69,13 @@ se descarga el `.deb`, se comprueba la suma SHA-256 que da GitHub y PackageKit l
 instala con sus dependencias. Cada versión publicada debe llevar un `.deb` y una
 etiqueta `vX.Y.Z` igual a la versión del paquete; si no coinciden, seguiría
 ofreciendo la actualización.
+
+## Temas
+
+Son los «looks» de [cutefishos/looks](https://github.com/cutefishos/looks). Se lee su
+`index.json`, se comprueba la suma SHA-256 de cada `look.json`, se guardan en
+`~/.local/share/cutefish/looks` y Cutefish los pone por D-Bus (`setLook`). Los iconos
+que traiga un tema solo se admiten si son dibujos SVG sin código ni enlaces externos.
 
 ## Debian
 
@@ -80,7 +92,7 @@ ofreciendo la actualización.
 
 - `src/dto/`: datos que viajan entre capas
 - `src/dao/`: catálogos (`flathub`, `debian` y `catalogos`, que los une), gestores
-  (`flatpak`, `debian` y `gestores`), PackageKit, las apps Cutefish (`propias`), imágenes, cuenta, dock y notificaciones
+  (`flatpak`, `debian` y `gestores`), PackageKit, las apps Cutefish (`propias`), temas, imágenes, cuenta, dock y notificaciones
 - `src/controller/`: decide; `biblioteca` lleva lo instalado y la cola de trabajos,
   `tienda` une la ventana con todo, `imagenes` descarga iconos y capturas
 - `src/view/`: ventana, páginas, componentes y barra superior

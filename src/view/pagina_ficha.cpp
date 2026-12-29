@@ -176,6 +176,29 @@ void PaginaFicha::setFicha(const FichaDto& ficha)
         dato(datos, "Instalaciones al mes", texto::cantidad(mes));
     dato(datos, "Licencia", ficha.licencia);
 
+    if (ficha.conPermisos || origenDe(m_app.id) == Origen::Debian) {
+        rotulo(m_cuerpo, "Permisos", 700)->setFontSize(18);
+        auto* nota = rotulo(m_cuerpo, !ficha.conPermisos ? "Los paquetes .deb no van aislados: la app puede usar todo lo que tú puedes usar."
+                                      : ficha.permisos.empty() ? "No pide ningún permiso especial."
+                                                               : "Lo que puede usar sin preguntarte, según Flathub.",
+                            400, ColorId::DisabledText);
+        nota->setName("ficha:permisos");
+        nota->setWrap(true);
+        if (!ficha.permisos.empty()) {
+            auto* rejilla = m_cuerpo->addChild<Rejilla>(300, 60, 10);
+            for (const PermisoDto& p : ficha.permisos) {
+                auto* t = rejilla->addChild<Tarjeta>();
+                t->setToolTip(p.detalle);
+                t->addChild<Insignia>(p.glifo, p.amplio ? ui::accent::orange : ui::accent::grey, 32);
+                auto* textos = t->addChild<ui::Column>();
+                textos->setLayoutHints(ancho());
+                textos->setSpacing(2);
+                rotulo(textos, p.titulo, 600);
+                rotulo(textos, p.detalle, 400, ColorId::DisabledText);
+            }
+        }
+    }
+
     if (!ficha.descripcion.empty()) {
         rotulo(m_cuerpo, "Descripción", 700)->setFontSize(18);
         auto* d = rotulo(m_cuerpo, ficha.descripcion);
@@ -200,7 +223,7 @@ void PaginaFicha::refrescar()
     const EstadoAppDto e = m_acciones.estadoExacto(m_app.id);
     const bool activa = e.fase == Fase::EnCola || e.fase == Fase::Trabajando || e.fase == Fase::Cancelando;
     m_boton->setEstado(e);
-    m_eliminar->setVisible(e.fase == Fase::Instalada || e.fase == Fase::Actualizable);
+    m_eliminar->setVisible(m_app.id != kEstaTienda && (e.fase == Fase::Instalada || e.fase == Fase::Actualizable));
     m_cancelar->setVisible(activa);
     m_cancelar->setEnabled(e.fase != Fase::Cancelando);
     m_barra->setVisible(activa);

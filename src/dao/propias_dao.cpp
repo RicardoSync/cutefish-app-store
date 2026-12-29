@@ -24,7 +24,7 @@ FichaDto nueva(const std::string& paquete, const std::string& nombre, const std:
     f.app.nombre = nombre;
     f.app.resumen = resumen;
     f.app.desarrollador = "Ing. Ricardo Escobedo";
-    f.app.iconoTema = recursos::ruta("apps/" + icono);
+    f.app.iconoTema = recursos::ruta(icono);
     f.descripcion = descripcion;
     f.licencia = "GPL-3.0";
     f.web = "https://github.com/" + repositorio;
@@ -47,7 +47,7 @@ const std::vector<FichaDto>& PropiasDao::fichas()
 {
     static const std::vector<FichaDto> lista = [] {
         std::vector<FichaDto> l;
-        l.push_back(nueva("apolo-music-cutefish", "Apolo Cutefish", "apolo-cutefish.svg",
+        l.push_back(nueva("apolo-music-cutefish", "Apolo Cutefish", "apps/apolo-cutefish.svg",
                           "Tu música y la de YouTube en un solo reproductor, con letra al ritmo de la canción.",
                           "Un reproductor de música para el escritorio Cutefish, al estilo del iTunes clásico. Reúne en la misma "
                           "biblioteca los archivos de tu computadora y las canciones de YouTube.\n\n"
@@ -59,7 +59,7 @@ const std::vector<FichaDto>& PropiasDao::fichas()
                           "RicardoSync/apolo-cutefish"));
         l.back().capturas = {"https://raw.githubusercontent.com/RicardoSync/apolo-cutefish/main/docs/canciones.png",
                              "https://raw.githubusercontent.com/RicardoSync/apolo-cutefish/main/docs/albumes.png"};
-        l.push_back(nueva("cutefish-control-center", "Control Center", "cutefish-control-center.svg",
+        l.push_back(nueva("cutefish-control-center", "Control Center", "apps/cutefish-control-center.svg",
                           "Lo que le falta a tu escritorio: Launchpad con la tecla Super, buscador rápido, barra y dock en dos "
                           "pantallas y temas GTK.",
                           "Un complemento para el escritorio Cutefish que reúne en una ventana lo que le falta.\n\n"
@@ -70,6 +70,10 @@ const std::vector<FichaDto>& PropiasDao::fichas()
                           "•  Música: instala y actualiza Apolo Cutefish.\n\n"
                           "Antes de eliminarla, apaga en ella el Lanzador, el Buscador y Dos pantallas, y vuelve al tema Adwaita.",
                           "RicardoSync/cutefish-control-center"));
+        l.push_back(nueva(paqueteDe(std::string(kEstaTienda)), "App Store", "cutefish-app-store.svg",
+                          "Esta tienda: apps de Flathub, de Debian y hechas para Cutefish.",
+                          "La tienda que estás usando. Se actualiza desde aquí, como las demás apps, y al terminar ofrece reiniciarse.",
+                          "RicardoSync/cutefish-app-store"));
         return l;
     }();
     return lista;

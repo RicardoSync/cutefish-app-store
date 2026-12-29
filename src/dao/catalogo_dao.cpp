@@ -4,6 +4,7 @@
 
 #include "base/json.h"
 #include "dao/http_dao.h"
+#include "util/permisos.h"
 #include "util/texto.h"
 
 using cutefish::base::json::Value;
@@ -84,6 +85,10 @@ RespuestaDto<FichaDto> FlathubCatalogoDao::leerFicha(const std::string& json, co
     if (const auto s = Value::parse(resumen)) {
         f.bytesDescarga = numero((*s)["download_size"]);
         f.bytesInstalada = numero((*s)["installed_size"]);
+        const Value& meta = (*s)["metadata"];
+        // Sin «permissions» no pide nada; sin «metadata» no se sabe.
+        f.conPermisos = meta.isObject();
+        f.permisos = permisos::leer(meta["permissions"]);
     }
     return r;
 }

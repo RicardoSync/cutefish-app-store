@@ -2,11 +2,12 @@
 Type=Application
 Name=App Store
 Comment=Busca, instala y actualiza apps de Flathub y Debian
-Exec=@PROGRAMA@
+Exec=@PROGRAMA@ %f
 Icon=cutefish-app-store
 Terminal=false
 Categories=System;PackageManager;
 Keywords=tienda;apps;flatpak;flathub;debian;instalar;actualizar;
+MimeType=application/vnd.debian.binary-package;application/vnd.flatpak.ref;
 StartupNotify=true
 Actions=actualizaciones;instaladas;
 

@@ -115,7 +115,8 @@ bool DebianGestorDao::protegido(const std::string& p)
     static const Lista nombres {"apt", "bash", "dbus", "dpkg", "flatpak", "init", "login", "network-manager", "packagekit",
                                 "polkitd", "sudo", "systemd", "xwayland"};
     static const Lista principios {"cutefish-", "linux-image-", "grub-", "systemd-"};
-    if (esPropia(idDebian(p)))
+    // La tienda sí: se actualiza, pero no se quita a sí misma.
+    if (esPropia(idDebian(p)) && idDebian(p) != kEstaTienda)
         return false;
     return p == "cutefish" || std::find(nombres.begin(), nombres.end(), p) != nombres.end()
         || std::any_of(principios.begin(), principios.end(), [&](const std::string& x) { return p.starts_with(x); });
@@ -141,7 +142,7 @@ std::vector<PaqueteDto> DebianGestorDao::leerInstaladas(const std::string& dpkg,
         // paquete, versión, kB, esencial, prioridad, estado
         const auto c = texto::partir(l, '\t');
         if (c.size() < 6 || c[5] != "installed" || c[3] == "yes" || c[4] == "required" || c[4] == "important"
-            || !texto::paqueteValido(c[0]) || protegido(c[0]))
+            || !texto::paqueteValido(c[0]) || (protegido(c[0]) && !esPropia(idDebian(c[0]))))
             continue;
         const auto suyos = archivos.find(c[0]);
         if (suyos == archivos.end())
@@ -216,6 +217,7 @@ ListaPaquetes DebianGestorDao::actualizaciones(bool refrescar)
         p.id = idDebian(n.nombre());
         p.esApp = false;
         p.nombre = n.nombre();
+        p.resumen = n.resumen;
         const auto app = std::find_if(hay.datos.begin(), hay.datos.end(), [&](const PaqueteDto& x) { return x.id == p.id; });
         if (app != hay.datos.end())
             p = *app;
@@ -334,7 +336,10 @@ ResultadoDto DebianGestorDao::ejecutar(const OperacionDto& op, const AlAvanzar& 
     if (!texto::paqueteValido(paquete))
         return {false, "Esa app no es válida."};
     switch (op.tipo) {
-    case TipoOperacion::Instalar: return instalar(paquete, alAvanzar, cancelar);
+    case TipoOperacion::Instalar:
+        if (!op.archivo.empty())
+            return instalarArchivo(op.archivo, paquete, alAvanzar, cancelar);
+        return instalar(paquete, alAvanzar, cancelar);
     case TipoOperacion::Actualizar: return actualizar(paquete, alAvanzar, cancelar);
     default: return eliminar(op, alAvanzar, cancelar);
     }

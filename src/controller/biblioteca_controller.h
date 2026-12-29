@@ -11,6 +11,7 @@
 #include "base/thread_pool.h"
 #include "dao/gestor_dao.h"
 #include "dto/actividad.h"
+#include "dto/archivo.h"
 #include "dto/estado_app.h"
 
 // Qué hay instalado, qué se puede actualizar y la cola de trabajos. Todo lo que
@@ -34,6 +35,8 @@ public:
     const std::vector<PaqueteDto>& instaladas() const { return m_instaladas; }
     const std::vector<PaqueteDto>& actualizaciones() const { return m_actualizaciones; }
 
+    // Falso si falta el programa de esa fuente; instalar una app lo pone antes.
+    bool disponible(Origen origen) const { return m_dao.disponible(origen); }
     void instalar(const std::string& id, const std::string& nombre);
     void actualizar(const std::string& id);
     void actualizarTodo();
@@ -42,6 +45,11 @@ public:
                            std::function<void(const RespuestaDto<std::vector<std::string>>&)> alSaber);
     // `tambien`: lo que se aceptó quitar además.
     void eliminar(const std::string& id, const std::vector<std::string>& tambien = {});
+    // Lo que se abrió con la tienda; también sobre una versión anterior.
+    void instalarArchivo(const ArchivoDto& archivo);
+    // Los componentes que ya no usa ninguna app, y quitarlos.
+    void consultarSinUso(std::function<void(const ListaPaquetes&)> alSaber);
+    void limpiar(const std::vector<std::string>& instalaciones);
     void cancelar(const std::string& id);
     void abrir(const std::string& id);
 
@@ -82,6 +90,7 @@ private:
     cutefish::base::Job m_buscando;
     cutefish::base::Job m_trabajando;
     cutefish::base::Job m_arrastre;
+    cutefish::base::Job m_sinUso;
     cutefish::base::ThreadPool m_consultas {2};
     // De uno en uno: ni flatpak ni apt dejan hacer dos cambios a la vez.
     cutefish::base::ThreadPool m_trabajos {1};

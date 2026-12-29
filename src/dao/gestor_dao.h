@@ -21,6 +21,8 @@ public:
     virtual ListaPaquetes instaladas() = 0;
     // Con `refrescar`, vuelve a bajar las listas antes de mirar.
     virtual ListaPaquetes actualizaciones(bool refrescar) = 0;
+    // Los componentes que ya no usa ninguna app.
+    virtual ListaPaquetes sinUso() { return {}; }
     // Qué más se iría al eliminarla.
     virtual RespuestaDto<std::vector<std::string>> arrastra(const std::string&) { return {}; }
     virtual ResultadoDto ejecutar(const OperacionDto& operacion, const AlAvanzar& alAvanzar,
@@ -31,6 +33,8 @@ public:
     {
         return {false, "no se pueden instalar archivos."};
     }
+    // Si está el programa que hace falta para esa fuente. No bloquea.
+    virtual bool disponible(Origen) const { return true; }
     // Este no bloquea.
     virtual void abrir(const PaqueteDto& paquete) = 0;
     // La app se cierra: no esperar a lo que no se pueda cancelar.

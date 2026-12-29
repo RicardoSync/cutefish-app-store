@@ -1,6 +1,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <unistd.h>
 
 #include "base/dbus.h"
 #include "base/paths.h"
@@ -15,8 +17,8 @@
 #include "dao/gestores_dao.h"
 #include "dao/imagen_dao.h"
 #include "dao/propias_gestor_dao.h"
+#include "dao/temas_dao.h"
 #include "dao/usuario_dao.h"
-#include "ui/about_dialog.h"
 #include "ui/application.h"
 #include "util/orden.h"
 #include "base/mime_apps.h"
@@ -42,9 +44,12 @@ std::string idioma()
 
 } // namespace
 
-int main(int argc, char** argv)
+static int abrirTienda(int argc, char** argv, bool& reiniciar)
 {
+    // La sección o el archivo que se pide abrir; los archivos, con su ruta entera.
     std::string seccion;
+    if (argc == 2 && argv[1][0] != '-')
+        seccion = std::filesystem::absolute(argv[1]).string();
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--seccion") == 0)
             seccion = argv[i + 1];
@@ -84,30 +89,46 @@ int main(int argc, char** argv)
     ImagenDao imagenes(cache + "/imagenes");
     AvisoDbusDao avisos;
     DockDbusDao dock;
+    TemasGithubDao temas(base::paths::dataHome() + "/cutefish/looks");
     ImagenesController controlImagenes(imagenes);
     BibliotecaController biblioteca(gestor);
-    TiendaController tienda(catalogo, biblioteca, dock, avisos, controlImagenes.pedir(), usuario_dao::nombre());
+    TiendaController tienda(catalogo, biblioteca, dock, avisos, temas, controlImagenes.pedir(), usuario_dao::nombre());
 
-    ui::AboutDialog acerca(&tienda.ventana().window());
-    acerca.setName("App Store");
-    acerca.setDescription("Apps de Flathub, de Debian y hechas para Cutefish");
-    acerca.setIconSource("cutefish-app-store");
-    acerca.setLink("https://github.com/RicardoSync/cutefish-app-store");
-    tienda.alAcercaDe = [&] { acerca.show(); };
     tienda.alSalir = [&] { app.quit(); };
     tienda.alAbrirWeb = [](const std::string& url) { base::mimeapps::openUri(url, {}, [](bool) {}); };
-    abrir = [&](const std::string& cual, const std::string& token) {
-        if (!cual.empty())
+    tienda.alReiniciar = [&] {
+        reiniciar = true;
+        app.quit();
+    };
+    const auto mostrar = [&](const std::string& cual) {
+        if (cual.starts_with('/'))
+            tienda.abrirArchivo(cual);
+        else if (!cual.empty())
             tienda.abrirSeccion(cual);
+    };
+    abrir = [&](const std::string& cual, const std::string& token) {
+        mostrar(cual);
         tienda.ventana().window().activate(token);
     };
 
-    if (!seccion.empty())
-        tienda.abrirSeccion(seccion);
     tienda.ventana().window().show();
     tienda.iniciar();
+    mostrar(seccion);
     const int codigo = app.run();
     abrir = nullptr;
     orden::cerrar();
+    // Antes de reiniciar: si no, la nueva creería que ya hay una abierta.
+    if (bus)
+        bus->releaseName(kNombre);
+    return codigo;
+}
+
+int main(int argc, char** argv)
+{
+    bool reiniciar = false;
+    const int codigo = abrirTienda(argc, argv, reiniciar);
+    // La instalada: el archivo de este programa ya no es el mismo.
+    if (const std::string nueva = base::paths::findExecutable("cutefish-app-store"); reiniciar && !nueva.empty())
+        execl(nueva.c_str(), nueva.c_str(), static_cast<char*>(nullptr));
     return codigo;
 }

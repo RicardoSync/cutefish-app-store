@@ -115,8 +115,9 @@ BarraSuperior::BarraSuperior(ui::Window& ventana, Acciones acciones)
     tecla(ver, ver->addItem("Inicio", ir("inicio")), "1", ir("inicio"));
     tecla(ver, ver->addItem("Categorías", ir("categorias")), "2", ir("categorias"));
     tecla(ver, ver->addItem("Apps Cutefish", ir("cutefish")), "3", ir("cutefish"));
-    tecla(ver, ver->addItem("Instaladas", ir("instaladas")), "4", ir("instaladas"));
-    tecla(ver, ver->addItem("Actualizaciones", ir("actualizaciones")), "5", ir("actualizaciones"));
+    tecla(ver, ver->addItem("Temas", ir("temas")), "4", ir("temas"));
+    tecla(ver, ver->addItem("Instaladas", ir("instaladas")), "5", ir("instaladas"));
+    tecla(ver, ver->addItem("Actualizaciones", ir("actualizaciones")), "6", ir("actualizaciones"));
 
     m_dock.addItem("Buscar apps…", [this] { m_acciones.buscar(); });
     m_dock.addItem("Instaladas", ir("instaladas"));

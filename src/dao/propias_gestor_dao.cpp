@@ -64,7 +64,7 @@ ResultadoDto PropiasGestorDao::ejecutar(const OperacionDto& op, const AlAvanzar&
         }
         return r;
     }
-    if (esPropia(op.id) && op.tipo != TipoOperacion::Eliminar)
+    if (esPropia(op.id) && op.archivo.empty() && op.tipo != TipoOperacion::Eliminar)
         return poner(op.id, alAvanzar, cancelar);
     return m_debian.ejecutar(op, alAvanzar, cancelar);
 }

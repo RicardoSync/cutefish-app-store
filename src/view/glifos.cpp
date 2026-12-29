@@ -26,9 +26,14 @@ void registrarGlifos()
     trazo("as-cerrar", "<path d=\"M7 7l10 10M17 7L7 17\"/>");
     trazo("as-listo", "<path d=\"M5 12.500l4.500 4.500L19 7.500\"/>");
     trazo("as-fallo", "<path d=\"M12 5v9M12 18.500h.01\"/>");
+    trazo("as-acerca", "<circle cx=\"12\" cy=\"12\" r=\"8.500\"/><path d=\"M12 11.500v4.500M12 8h.01\"/>");
+    trazo("as-aviso", "<path d=\"M12 4L3 19.500h18zM12 10.500v4M12 17h.01\"/>");
+    trazo("as-carpeta", "<path d=\"M3.500 18V6.500A1.500 1.500 0 0 1 5 5h4l2 2.500h8A1.500 1.500 0 0 1 20.500 9v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18z\"/>");
+    trazo("as-camara", "<rect x=\"3\" y=\"7\" width=\"12\" height=\"10\" rx=\"2\"/><path d=\"M15 11l6-3v8l-6-3\"/>");
     trazo("as-inicio", "<path d=\"M4 11l8-7 8 7v8a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19zM10 20v-6h4v6\"/>");
     trazo("as-categorias", "<rect x=\"4\" y=\"4\" width=\"6\" height=\"6\" rx=\"1.5\"/><rect x=\"14\" y=\"4\" width=\"6\" height=\"6\" rx=\"1.5\"/><rect x=\"4\" y=\"14\" width=\"6\" height=\"6\" rx=\"1.5\"/><rect x=\"14\" y=\"14\" width=\"6\" height=\"6\" rx=\"1.5\"/>");
     trazo("as-instaladas", "<path d=\"M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8\"/>");
+    trazo("as-temas", "<path d=\"M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2.200-.7-1.700.3-2.800 2-2.800H18a2.500 2.500 0 0 0 2.500-2.500C20.500 7.500 16.700 3.500 12 3.500zM7.500 12h.01M10 8h.01M14.500 8h.01\"/>");
     trazo("as-actualizar", "<path d=\"M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4\"/>");
     trazo("as-descargar", "<path d=\"M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14\"/>");
     trazo("as-volver", "<path d=\"M14.500 5.500L8 12l6.500 6.500\"/>");

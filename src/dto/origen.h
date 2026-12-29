@@ -15,10 +15,12 @@ inline Origen origenDe(std::string_view id)
 inline std::string idDebian(const std::string& paquete) { return std::string(kPrefijoDebian) + paquete; }
 // «vlc» de «deb:vlc».
 inline std::string paqueteDe(const std::string& id) { return id.substr(kPrefijoDebian.size()); }
+// Esta misma app.
+inline constexpr std::string_view kEstaTienda = "deb:cutefish-app-store";
 // Las de la casa: sus .deb se bajan de sus releases en GitHub.
 inline bool esPropia(std::string_view id)
 {
-    return id == "deb:apolo-music-cutefish" || id == "deb:cutefish-control-center";
+    return id == "deb:apolo-music-cutefish" || id == "deb:cutefish-control-center" || id == kEstaTienda;
 }
 inline const char* nombreDe(Origen o) { return o == Origen::Debian ? "Debian" : "Flathub"; }
 // Lo que se enseña como su fuente.

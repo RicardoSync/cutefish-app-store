@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "dto/app.h"
+#include "dto/permiso.h"
 
 // Todo lo que muestra la página de una app.
 struct FichaDto
@@ -17,4 +18,7 @@ struct FichaDto
     // Cuántos paquetes baja contando los que necesita; 0 si no se sabe.
     int paquetes = 0;
     std::vector<std::string> capturas; // URL
+    // Solo si se conocen; vacíos, no pide ninguno.
+    bool conPermisos = false;
+    std::vector<PermisoDto> permisos;
 };

@@ -6,7 +6,7 @@
 struct ResultadoDto
 {
     bool bien = true;
-    std::string mensaje;
+    std::string mensaje; // por qué falló, o algo que añadir si fue bien
     bool cancelado = false;
 };
 
