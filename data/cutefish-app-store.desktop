@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=App Store
+Comment=Busca, instala y actualiza apps de Flathub y Debian
+Exec=@PROGRAMA@
+Icon=cutefish-app-store
+Terminal=false
+Categories=System;PackageManager;
+Keywords=tienda;apps;flatpak;flathub;debian;instalar;actualizar;
+StartupNotify=true
+Actions=actualizaciones;instaladas;
+
+[Desktop Action actualizaciones]
+Name=Actualizaciones
+Exec=@PROGRAMA@ --seccion actualizaciones
+
+[Desktop Action instaladas]
+Name=Instaladas
+Exec=@PROGRAMA@ --seccion instaladas

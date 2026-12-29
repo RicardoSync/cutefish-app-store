@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: App Store para Cutefish
+Source: https://github.com/RicardoSync/cutefish-app-store
+
+Files: *
+Copyright: 2026 Ricardo Escobedo
+License: GPL-3
+ En los sistemas Debian, el texto completo de la licencia está en
+ /usr/share/common-licenses/GPL-3.

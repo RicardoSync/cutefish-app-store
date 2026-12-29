@@ -1,0 +1,95 @@
+<p align="center">
+  <img src="recursos/cutefish-app-store.svg" alt="" width="128">
+</p>
+
+# App Store para Cutefish
+
+Una tienda de apps para el escritorio Cutefish. Busca, instala, actualiza y
+elimina apps de Flathub y de los repositorios de Debian desde una sola ventana, y
+trae las apps hechas para Cutefish.
+
+![La sección Apps Cutefish](docs/apps-cutefish.png)
+
+## Instalar
+
+Necesitas Debian 13 de 64 bits (amd64) con el escritorio Cutefish. Descarga el
+`.deb` de la [última versión](https://github.com/RicardoSync/cutefish-app-store/releases/latest)
+e instálalo desde la carpeta donde quedó:
+
+```sh
+sudo apt install ./cutefish-app-store-0.1.0.deb
+```
+
+`apt` trae lo que falte. Aparece en el lanzador como **App Store**. Para quitarla:
+`sudo apt remove cutefish-app-store`; las apps que instalaste con ella se quedan.
+
+## Qué hace
+
+| Sección             | Qué hay                                                              |
+|---------------------|----------------------------------------------------------------------|
+| **Inicio**          | Saludo, fecha, hora y las apps populares y en tendencia de Flathub.  |
+| **Categorías**      | Flathub y Debian a la vez, con filtro. También el buscador.          |
+| **Apps Cutefish**   | Apolo Cutefish y Control Center, en su última versión publicada.     |
+| **Instaladas**      | Tus apps de Flatpak y `.deb`, para abrirlas o eliminarlas.           |
+| **Actualizaciones** | Una por una o todas a la vez.                                        |
+
+- Una app que está en Flathub y en Debian sale una sola vez; en su ficha se elige
+  desde dónde instalarla.
+- **Avance**: en la tarjeta de abajo a la izquierda, en la ficha y en la barra
+  superior, donde también se puede cancelar. Al terminar avisa con una notificación.
+- **Dock**: menú propio y número de actualizaciones.
+
+El resto de este documento es para quien quiera modificar el programa.
+
+## Compilar
+
+Hacen falta `build-essential`, `cmake`, `ninja-build` y `cutefish-toolkit`.
+
+    cmake -S . -B build -G Ninja
+    ninja -C build
+    ./build/pruebas              # sin pantalla ni internet; no toca lo instalado
+    ./build/cutefish-app-store   # abrirla sin instalar
+
+Para crear el paquete:
+
+    cpack --config build/CPackConfig.cmake
+
+`--seccion cutefish` (o `inicio`, `categorias`, `instaladas`, `actualizaciones`)
+abre en esa página; si ya está abierta, la reutiliza.
+
+## Apps Cutefish
+
+Se definen en `src/dao/propias_dao.cpp`. Se pregunta a GitHub por `releases/latest`,
+se descarga el `.deb`, se comprueba la suma SHA-256 que da GitHub y PackageKit lo
+instala con sus dependencias. Cada versión publicada debe llevar un `.deb` y una
+etiqueta `vX.Y.Z` igual a la versión del paquete; si no coinciden, seguiría
+ofreciendo la actualización.
+
+## Debian
+
+- El catálogo es el AppStream que publica Debian. Se guarda en
+  `~/.cache/cutefish-app-store/debian` con sus iconos y se renueva cada semana.
+- Las apps instaladas de otros repositorios (Chrome, VS Code…) también se listan,
+  se actualizan y se eliminan, pero todavía no salen al buscar.
+- La contraseña la pide el sistema (polkit); la app nunca la ve.
+- Antes de instalar o quitar se simula: no instala nada que obligue a quitar otro
+  paquete, enseña lo que se iría al eliminar y se niega a tocar los paquetes del
+  escritorio o los imprescindibles.
+
+## Código (MVC)
+
+- `src/dto/`: datos que viajan entre capas
+- `src/dao/`: catálogos (`flathub`, `debian` y `catalogos`, que los une), gestores
+  (`flatpak`, `debian` y `gestores`), PackageKit, las apps Cutefish (`propias`), imágenes, cuenta, dock y notificaciones
+- `src/controller/`: decide; `biblioteca` lleva lo instalado y la cola de trabajos,
+  `tienda` une la ventana con todo, `imagenes` descarga iconos y capturas
+- `src/view/`: ventana, páginas, componentes y barra superior
+- `src/util/`: texto, YAML, recursos y ejecución de programas
+
+Los DAO bloquean: los controladores los llaman siempre desde otro hilo
+(`base::ThreadPool`) y la respuesta vuelve al hilo de la interfaz. Los cambios van
+en cola, de uno en uno.
+
+## Licencia
+
+GPL-3.0.
