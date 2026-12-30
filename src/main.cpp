@@ -80,7 +80,7 @@ static int abrirTienda(int argc, char** argv, bool& reiniciar)
     const std::string cache = base::paths::cacheHome() + "/cutefish-app-store";
     FlathubCatalogoDao flathub(idioma());
     DebianCatalogoDao debian(idioma(), cache + "/debian");
-    PropiasDao propias;
+    PropiasDao propias(cache);
     CatalogosDao catalogo(flathub, debian, propias);
     FlatpakOrdenDao flatpak;
     DebianGestorDao paquetes(debian);

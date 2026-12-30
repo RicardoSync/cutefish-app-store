@@ -18,6 +18,9 @@ PropiasGestorDao::PropiasGestorDao(GestorDao& debian, PropiasDao& propias, std::
 ListaPaquetes PropiasGestorDao::pendientes(bool refrescar)
 {
     ListaPaquetes r;
+    // Antes de mirar cuáles son: el catálogo puede traer alguna nueva.
+    if (const std::string fallo = m_propias.renovar(refrescar); !fallo.empty())
+        r.aviso = "No se pudo leer el catálogo de apps Cutefish: " + fallo;
     for (PaqueteDto& p : m_debian.instaladas().datos) {
         if (!esPropia(p.id))
             continue;

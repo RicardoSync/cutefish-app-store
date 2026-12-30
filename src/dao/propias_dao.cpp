@@ -1,20 +1,32 @@
 #include "dao/propias_dao.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <future>
+#include <set>
+#include <shared_mutex>
 #include <sstream>
 
 #include "base/hash.h"
 #include "base/json.h"
+#include "dao/debian_gestor_dao.h"
 #include "dao/http_dao.h"
 #include "util/recursos.h"
 #include "util/texto.h"
 
 using cutefish::base::CryptographicHash;
 namespace json = cutefish::base::json;
+namespace fs = std::filesystem;
 
 namespace {
+
+const std::string kCatalogo = "https://raw.githubusercontent.com/RicardoSync/cutefish-apps/main/index.json";
+const std::string kGithub = "https://github.com/";
+
+// Los id del catálogo en uso, para esPropia().
+std::shared_mutex g_llave;
+std::set<std::string, std::less<>> g_delCatalogo;
 
 FichaDto nueva(const std::string& paquete, const std::string& nombre, const std::string& icono,
                const std::string& resumen, const std::string& descripcion, const std::string& repositorio)
@@ -31,19 +43,56 @@ FichaDto nueva(const std::string& paquete, const std::string& nombre, const std:
     return f;
 }
 
-std::string repositorioDe(const FichaDto& f) { return f.web.substr(std::string("https://github.com/").size()); }
+std::string repositorioDe(const FichaDto& f) { return f.web.substr(kGithub.size()); }
 
-const FichaDto* buscar(const std::string& id)
+bool todos(const std::string& s, const char* admitidos)
 {
-    const auto& l = PropiasDao::fichas();
-    const auto i = std::find_if(l.begin(), l.end(), [&](const FichaDto& f) { return f.app.id == id; });
-    return i == l.end() ? nullptr : &*i;
+    return !s.empty() && s.find_first_not_of(admitidos) == std::string::npos;
+}
+
+// «dueño/repo», sin nada que lleve la dirección a otro sitio.
+bool repositorioValido(const std::string& r)
+{
+    const auto partes = texto::partir(r, '/');
+    return partes.size() == 2 && std::all_of(partes.begin(), partes.end(), [](const std::string& p) {
+        return p != "." && p != ".."
+            && todos(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-");
+    });
+}
+
+// Sin época, revisión ni «+»: lo instalado se compara sin ellas.
+bool versionValida(const std::string& v)
+{
+    return v.size() < 100 && todos(v, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.~") && v[0] >= '0' && v[0] <= '9';
 }
 
 } // namespace
 
-// Al añadir una, también en esPropia() (dto/origen.h).
-const std::vector<FichaDto>& PropiasDao::fichas()
+bool esPropia(std::string_view id)
+{
+    const auto& l = PropiasDao::fijas();
+    if (std::any_of(l.begin(), l.end(), [&](const FichaDto& f) { return f.app.id == id; }))
+        return true;
+    std::shared_lock seguro(g_llave);
+    return g_delCatalogo.contains(id);
+}
+
+PropiasDao::PropiasDao(std::string carpeta)
+{
+    if (carpeta.empty())
+        return;
+    m_archivo = carpeta + "/apps.json";
+    std::ifstream f(m_archivo, std::ios::binary);
+    std::stringstream s;
+    s << f.rdbuf();
+    if (auto r = leerCatalogo(s.str()); r.bien())
+        usar(std::move(r.datos));
+}
+
+RespuestaDto<std::string> PropiasDao::pedir(const std::string& url) { return http_dao::pedir(url, {}, "GitHub"); }
+
+// La tienda se queda fuera del catálogo: así puede actualizarse aunque este falle.
+const std::vector<FichaDto>& PropiasDao::fijas()
 {
     static const std::vector<FichaDto> lista = [] {
         std::vector<FichaDto> l;
@@ -79,6 +128,105 @@ const std::vector<FichaDto>& PropiasDao::fichas()
     return lista;
 }
 
+RespuestaDto<std::vector<PropiasDao::Publicada>> PropiasDao::leerCatalogo(const std::string& texto)
+{
+    const auto j = json::Value::parse(texto);
+    if (!j || !(*j)["apps"].isArray())
+        return {{}, "El catálogo de apps Cutefish llegó dañado."};
+    if ((*j)["formato"].toDouble() != 1)
+        return {{}, "Actualiza la tienda para ver las apps Cutefish más nuevas."};
+    RespuestaDto<std::vector<Publicada>> r;
+    std::set<std::string> vistos;
+    for (const json::Value& a : (*j)["apps"].toArray()) {
+        const std::string paquete = a["paquete"].toString();
+        const std::string repositorio = a["repositorio"].toString();
+        Publicada p;
+        p.version.version = a["version"].toString();
+        p.version.url = a["url"].toString();
+        p.version.sha256 = texto::minusculas(a["sha256"].toString());
+        p.version.bytes = int64_t(a["bytes"].toDouble());
+        // Un catálogo no puede hacerse pasar por el sistema ni por esta tienda.
+        if (!texto::paqueteValido(paquete) || DebianGestorDao::protegido(paquete) || !repositorioValido(repositorio)
+            || !versionValida(p.version.version) || !p.version.url.starts_with(kGithub + repositorio + "/releases/download/")
+            || !p.version.url.ends_with(".deb") || p.version.sha256.size() != 64 || !todos(p.version.sha256, "0123456789abcdef")
+            || a["nombre"].toString().empty() || !vistos.insert(paquete).second)
+            continue;
+        FichaDto& f = p.ficha;
+        f.app.id = idDebian(paquete);
+        f.app.nombre = a["nombre"].toString();
+        f.app.resumen = a["resumen"].toString();
+        f.app.desarrollador = a["autor"].toString();
+        if (const std::string icono = a["icono"].toString(); icono.starts_with("https://"))
+            f.app.icono = icono;
+        f.descripcion = a["descripcion"].toString();
+        f.licencia = a["licencia"].toString();
+        f.web = kGithub + repositorio;
+        for (const json::Value& c : a["capturas"].toArray()) {
+            if (c.toString().starts_with("https://"))
+                f.capturas.push_back(c.toString());
+        }
+        r.datos.push_back(std::move(p));
+    }
+    return r;
+}
+
+void PropiasDao::usar(std::vector<Publicada> catalogo)
+{
+    std::set<std::string, std::less<>> ids;
+    for (const Publicada& p : catalogo)
+        ids.insert(p.ficha.app.id);
+    {
+        std::lock_guard seguro(m_llave);
+        m_catalogo = std::move(catalogo);
+    }
+    std::lock_guard seguro(g_llave);
+    g_delCatalogo = std::move(ids);
+}
+
+std::string PropiasDao::renovar(bool refrescar)
+{
+    std::lock_guard uno(m_renovando);
+    // Refrescar varias apps seguidas lo baja una sola vez.
+    const auto vale = refrescar ? std::chrono::seconds(15) : std::chrono::seconds(m_fallo.empty() ? 600 : 60);
+    const auto ahora = std::chrono::steady_clock::now();
+    if (m_renovado.time_since_epoch().count() != 0 && ahora - m_renovado < vale)
+        return m_fallo;
+    const auto r = pedir(kCatalogo);
+    m_renovado = std::chrono::steady_clock::now();
+    if (!r.bien())
+        return m_fallo = r.error;
+    auto leido = leerCatalogo(r.datos);
+    if (!leido.bien())
+        return m_fallo = leido.error;
+    m_fallo.clear();
+    usar(std::move(leido.datos));
+    if (!m_archivo.empty()) {
+        // Con otro nombre hasta que esté entero.
+        std::error_code e;
+        fs::create_directories(fs::path(m_archivo).parent_path(), e);
+        std::ofstream f(m_archivo + ".nuevo", std::ios::binary);
+        f << r.datos;
+        f.close();
+        if (f)
+            fs::rename(m_archivo + ".nuevo", m_archivo, e);
+    }
+    return {};
+}
+
+std::vector<FichaDto> PropiasDao::fichas()
+{
+    std::vector<FichaDto> l = fijas();
+    std::lock_guard seguro(m_llave);
+    for (const Publicada& p : m_catalogo) {
+        const auto i = std::find_if(l.begin(), l.end(), [&](const FichaDto& f) { return f.app.id == p.ficha.app.id; });
+        if (i != l.end())
+            *i = p.ficha;
+        else
+            l.insert(l.end() - 1, p.ficha); // la tienda, la última
+    }
+    return l;
+}
+
 VersionPropiaDto PropiasDao::leer(const std::string& texto, const std::string& repositorio)
 {
     const auto j = json::Value::parse(texto);
@@ -104,16 +252,25 @@ VersionPropiaDto PropiasDao::leer(const std::string& texto, const std::string& r
 
 RespuestaDto<VersionPropiaDto> PropiasDao::ultima(const std::string& id, bool refrescar)
 {
-    const FichaDto* f = buscar(id);
-    if (!f)
-        return {{}, "Esa app no es válida."};
-    if (!refrescar) {
+    if (id != kEstaTienda)
+        renovar(refrescar);
+    {
         std::lock_guard seguro(m_llave);
+        for (const Publicada& p : m_catalogo) {
+            if (p.ficha.app.id == id)
+                return {p.version, {}};
+        }
         const auto i = m_versiones.find(id);
-        if (i != m_versiones.end() && std::chrono::steady_clock::now() - i->second.cuando < std::chrono::minutes(10))
+        if (!refrescar && i != m_versiones.end()
+            && std::chrono::steady_clock::now() - i->second.cuando < std::chrono::minutes(10))
             return {i->second.version, {}};
     }
-    const auto r = http_dao::pedir("https://api.github.com/repos/" + repositorioDe(*f) + "/releases/latest", {}, "GitHub");
+    // Las fijas que no estén en el catálogo se preguntan a GitHub.
+    const auto& l = fijas();
+    const auto f = std::find_if(l.begin(), l.end(), [&](const FichaDto& x) { return x.app.id == id; });
+    if (f == l.end())
+        return {{}, "Esa app ya no está en el catálogo."};
+    const auto r = pedir("https://api.github.com/repos/" + repositorioDe(*f) + "/releases/latest");
     if (!r.bien())
         return {{}, r.error};
     VersionPropiaDto v = leer(r.datos, repositorioDe(*f));
@@ -126,11 +283,12 @@ RespuestaDto<VersionPropiaDto> PropiasDao::ultima(const std::string& id, bool re
 
 RespuestaDto<FichaDto> PropiasDao::ficha(const std::string& id)
 {
-    const FichaDto* f = buscar(id);
-    if (!f)
-        return {{}, "Esa app no es válida."};
-    RespuestaDto<FichaDto> r {*f, {}};
     const auto v = ultima(id);
+    const auto l = fichas();
+    const auto f = std::find_if(l.begin(), l.end(), [&](const FichaDto& x) { return x.app.id == id; });
+    if (f == l.end())
+        return {{}, "Esa app ya no está en el catálogo."};
+    RespuestaDto<FichaDto> r {*f, {}};
     r.datos.version = v.datos.version;
     r.datos.bytesDescarga = v.datos.bytes;
     r.aviso = v.error;
@@ -139,12 +297,15 @@ RespuestaDto<FichaDto> PropiasDao::ficha(const std::string& id)
 
 RespuestaDto<std::vector<FichaDto>> PropiasDao::lista()
 {
+    RespuestaDto<std::vector<FichaDto>> r;
+    r.aviso = renovar(false);
     std::vector<std::future<RespuestaDto<FichaDto>>> pedidas;
     for (const FichaDto& f : fichas())
         pedidas.push_back(std::async(std::launch::async, [this, id = f.app.id] { return ficha(id); }));
-    RespuestaDto<std::vector<FichaDto>> r;
     for (auto& p : pedidas) {
         auto f = p.get();
+        if (!f.bien())
+            continue;
         if (!f.aviso.empty())
             r.aviso = f.aviso;
         r.datos.push_back(std::move(f.datos));

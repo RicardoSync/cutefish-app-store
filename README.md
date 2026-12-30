@@ -17,7 +17,7 @@ Necesitas Debian 13 de 64 bits (amd64) con el escritorio Cutefish. Descarga el
 e instálalo desde la carpeta donde quedó:
 
 ```sh
-sudo apt install ./cutefish-app-store-0.2.0.deb
+sudo apt install ./cutefish-app-store-0.3.0.deb
 ```
 
 `apt` trae lo que falte. Aparece en el lanzador como **App Store**. Para quitarla:
@@ -29,7 +29,7 @@ sudo apt install ./cutefish-app-store-0.2.0.deb
 |---------------------|----------------------------------------------------------------------|
 | **Inicio**          | Saludo, fecha, hora y las apps populares y en tendencia de Flathub.  |
 | **Categorías**      | Flathub y Debian a la vez, con filtro. También el buscador.          |
-| **Apps Cutefish**   | Apolo Cutefish, Control Center y la propia tienda, siempre al día.   |
+| **Apps Cutefish**   | Las del catálogo público y la propia tienda, siempre al día.          |
 | **Temas**           | Los temas de Cutefish publicados en GitHub: ponerlos y quitarlos.    |
 | **Instaladas**      | Tus apps, para abrirlas o eliminarlas, y **Limpiar** lo que sobra.   |
 | **Actualizaciones** | La lista completa, por grupos: una por una o todas a la vez.         |
@@ -64,11 +64,17 @@ abre en esa página; si ya está abierta, la reutiliza.
 
 ## Apps Cutefish
 
-Se definen en `src/dao/propias_dao.cpp`. Se pregunta a GitHub por `releases/latest`,
-se descarga el `.deb`, se comprueba la suma SHA-256 que da GitHub y PackageKit lo
-instala con sus dependencias. Cada versión publicada debe llevar un `.deb` y una
-etiqueta `vX.Y.Z` igual a la versión del paquete; si no coinciden, seguiría
-ofreciendo la actualización.
+Salen del catálogo [cutefish-apps](https://github.com/RicardoSync/cutefish-apps): añadir una
+no obliga a publicar otra tienda. **Para publicar la tuya, sigue su README.**
+
+Se lee su `index.json`, se baja el `.deb` del release de cada autor, se comprueba su suma
+SHA-256 y PackageKit lo instala con sus dependencias. La última copia del catálogo queda en
+`~/.cache/cutefish-app-store/apps.json` para cuando no hay internet. Se descartan las fichas
+con nombres del sistema o con direcciones que no sean de los releases de su repositorio.
+
+La tienda no va en el catálogo: busca su versión en `releases/latest`, igual que Apolo y
+Control Center si el catálogo falla. Su release debe llevar un `.deb` y una etiqueta
+`vX.Y.Z` igual a la versión del paquete; si no coinciden, seguiría ofreciendo la actualización.
 
 ## Temas
 

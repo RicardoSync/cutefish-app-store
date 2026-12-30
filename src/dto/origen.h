@@ -17,11 +17,9 @@ inline std::string idDebian(const std::string& paquete) { return std::string(kPr
 inline std::string paqueteDe(const std::string& id) { return id.substr(kPrefijoDebian.size()); }
 // Esta misma app.
 inline constexpr std::string_view kEstaTienda = "deb:cutefish-app-store";
-// Las de la casa: sus .deb se bajan de sus releases en GitHub.
-inline bool esPropia(std::string_view id)
-{
-    return id == "deb:apolo-music-cutefish" || id == "deb:cutefish-control-center" || id == kEstaTienda;
-}
+// Las hechas para Cutefish: sus .deb se bajan de GitHub. Las fijas y las del
+// catálogo que se haya leído (dao/propias_dao.cpp). Sirve desde cualquier hilo.
+bool esPropia(std::string_view id);
 inline const char* nombreDe(Origen o) { return o == Origen::Debian ? "Debian" : "Flathub"; }
 // Lo que se enseña como su fuente.
 inline const char* fuenteDe(std::string_view id) { return esPropia(id) ? "GitHub" : nombreDe(origenDe(id)); }

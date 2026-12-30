@@ -115,8 +115,9 @@ bool DebianGestorDao::protegido(const std::string& p)
     static const Lista nombres {"apt", "bash", "dbus", "dpkg", "flatpak", "init", "login", "network-manager", "packagekit",
                                 "polkitd", "sudo", "systemd", "xwayland"};
     static const Lista principios {"cutefish-", "linux-image-", "grub-", "systemd-"};
-    // La tienda sí: se actualiza, pero no se quita a sí misma.
-    if (esPropia(idDebian(p)) && idDebian(p) != kEstaTienda)
+    // Es una app, aunque se llame como lo del escritorio. Va escrita aquí: el
+    // catálogo no decide qué se protege.
+    if (p == "cutefish-control-center")
         return false;
     return p == "cutefish" || std::find(nombres.begin(), nombres.end(), p) != nombres.end()
         || std::any_of(principios.begin(), principios.end(), [&](const std::string& x) { return p.starts_with(x); });

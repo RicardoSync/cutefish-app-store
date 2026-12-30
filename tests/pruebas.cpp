@@ -226,6 +226,64 @@ static void probarDebian()
     COMPROBAR(DebianGestorDao::protegido("cutefish-settings") && DebianGestorDao::protegido("sudo") && !DebianGestorDao::protegido("vlc"));
 }
 
+static void probarCatalogo(const std::string& d)
+{
+    const std::string suma(64, 'a');
+    const auto app = [&](const std::string& paquete, const std::string& version, const std::string& repo = "ana/app",
+                         const std::string& url = "https://github.com/ana/app/releases/download/v1/a.deb") {
+        return R"({"paquete":")" + paquete + R"(","nombre":"App de Ana","resumen":"Hace algo","autor":"Ana","licencia":"MIT","icono":"https://x/i.png","capturas":["https://x/1.png","file:///etc/passwd"],"repositorio":")"
+            + repo + R"(","version":")" + version + R"(","url":")" + url + R"(","sha256":")" + suma + R"(","bytes":5})";
+    };
+    const auto indice = [](const std::string& apps, int formato = 1) {
+        return R"({"formato":)" + std::to_string(formato) + R"(,"apps":[)" + apps + "]}";
+    };
+    const auto l = PropiasDao::leerCatalogo(indice(app("app-ana", "1.2")));
+    COMPROBAR(l.bien() && l.datos.size() == 1);
+    if (l.datos.size() == 1) {
+        const auto& p = l.datos[0];
+        COMPROBAR(p.ficha.app.id == "deb:app-ana" && p.ficha.app.icono == "https://x/i.png" && p.ficha.web == "https://github.com/ana/app");
+        COMPROBAR(p.ficha.capturas.size() == 1 && p.version.version == "1.2" && p.version.sha256 == suma && p.version.bytes == 5);
+    }
+    // Ni el sistema, ni la tienda, ni direcciones de otro sitio, ni versiones que no se podrían comparar.
+    for (const std::string& malo : {app("sudo", "1"), app("cutefish-shell", "1"), app("cutefish-app-store", "9"), app("--x", "1"), app("app-ana", "1:2"),
+                                    app("app-ana", "1-2"), app("app-ana", "1+x"), app("app-ana", "-1"), app("app-ana", "1", "ana/.."), app("app-ana", "1", "ana/otra"),
+                                    app("app-ana", "1", "ana/app", "https://x/a.deb"), app("app-ana", "1", "ana/app", "https://github.com/ana/app/releases/download/v1/a.sh")})
+        COMPROBAR(PropiasDao::leerCatalogo(indice(malo)).bien() && PropiasDao::leerCatalogo(indice(malo)).datos.empty());
+    COMPROBAR(PropiasDao::leerCatalogo(indice(app("app-ana", "1") + "," + app("app-ana", "2"))).datos.size() == 1);
+    COMPROBAR(!PropiasDao::leerCatalogo("<html>").bien() && !PropiasDao::leerCatalogo(indice("", 2)).bien());
+
+    struct Red : PropiasDao
+    {
+        using PropiasDao::PropiasDao;
+        std::string texto;
+        std::vector<std::string> pedidas;
+        RespuestaDto<std::string> pedir(const std::string& url) override
+        {
+            pedidas.push_back(url);
+            return texto.empty() ? RespuestaDto<std::string> {{}, "Sin red."} : RespuestaDto<std::string> {texto, {}};
+        }
+    };
+    const std::string carpeta = d + "/catalogo";
+    {
+        Red red(carpeta);
+        COMPROBAR(!esPropia("deb:app-ana") && red.fichas().size() == 3);
+        red.texto = indice(app("app-ana", "1.2") + "," + app("cutefish-control-center", "7.0"));
+        COMPROBAR(red.renovar(false).empty() && esPropia("deb:app-ana") && red.fichas().size() == 4);
+        COMPROBAR(red.fichas().back().app.id == kEstaTienda && red.ficha("deb:app-ana").datos.version == "1.2");
+        COMPROBAR(red.ultima("deb:cutefish-control-center").datos.version == "7.0");
+        COMPROBAR(red.pedidas.size() == 1);
+        COMPROBAR(!DebianGestorDao::protegido("app-ana") && DebianGestorDao::protegido("sudo"));
+    }
+    // Sin internet sirve el guardado, y lo dice.
+    Red sinRed(carpeta);
+    COMPROBAR(sinRed.renovar(false) == "Sin red." && sinRed.fichas().size() == 4 && sinRed.ultima("deb:app-ana").datos.version == "1.2");
+    COMPROBAR(!sinRed.ficha("deb:nada").bien());
+    // Las que se retiran del catálogo dejan de ofrecerse; las fijas siguen.
+    Red vacio;
+    vacio.texto = indice("");
+    COMPROBAR(vacio.renovar(false).empty() && !esPropia("deb:app-ana") && esPropia("deb:apolo-music-cutefish"));
+}
+
 static void probarPropias(const std::string& d)
 {
     const std::string base = "https://github.com/RicardoSync/apolo-cutefish/releases/download/v1.2.0/";
@@ -238,14 +296,15 @@ static void probarPropias(const std::string& d)
     COMPROBAR(v.version == "1.2.0" && v.url == base + "a.deb" && v.sha256 == "ab" && v.bytes == 12);
     COMPROBAR(PropiasDao::leer(json("https://otro/a.deb", "sha256:ab"), r).url.empty());
     COMPROBAR(PropiasDao::leer(json(base + "a.deb", ""), r).url.empty() && PropiasDao::leer("<html>", r).url.empty());
-    COMPROBAR(PropiasDao::fichas().size() == 3);
-    for (const FichaDto& f : PropiasDao::fichas())
+    COMPROBAR(PropiasDao::fijas().size() == 3);
+    for (const FichaDto& f : PropiasDao::fijas())
         COMPROBAR(esPropia(f.app.id) && fs::exists(f.app.iconoTema) && DebianGestorDao::protegido(paqueteDe(f.app.id)) == (f.app.id == kEstaTienda));
     COMPROBAR(DebianGestorDao::protegido("cutefish-app-store"));
 
     struct Propias : PropiasDao
     {
         bool falla = false;
+        RespuestaDto<std::string> pedir(const std::string&) override { return {R"({"formato":1,"apps":[]})", {}}; }
         RespuestaDto<VersionPropiaDto> ultima(const std::string&, bool) override { return {{"0.10.0", "https://x", "", 9}, {}}; }
         ResultadoDto bajar(const VersionPropiaDto&, const std::string& archivo, const AlAvanzar& a, const std::atomic<bool>&) override
         {
@@ -359,7 +418,7 @@ struct CatalogoFalso : CatalogoDao
     ListaApps buscar(const std::string& t) override { buscado.push_back(t); return {{}, {}}; }
     RespuestaDto<std::vector<FichaDto>> propias() override
     {
-        auto l = PropiasDao::fichas();
+        auto l = PropiasDao::fijas();
         l[0].version = "9.1";
         return {l, {}};
     }
@@ -841,6 +900,7 @@ int main(int argc, char** argv)
     probarDebian();
     const std::string d = fs::temp_directory_path() / ("app-store-pruebas-" + std::to_string(getpid()));
     fs::create_directories(d);
+    probarCatalogo(d);
     probarPropias(d);
     probarTienda(d);
     probarPermisos();

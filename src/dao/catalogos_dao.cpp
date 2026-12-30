@@ -72,8 +72,8 @@ ListaApps CatalogosDao::buscar(const std::string& texto)
     // Las de la casa, delante: para ellas no hace falta internet.
     const std::string buscado = texto::plegar(texto);
     size_t puestas = 0;
-    for (const FichaDto& f : PropiasDao::fichas()) {
-        if (texto::plegar(f.app.nombre).find(buscado) != std::string::npos)
+    for (const FichaDto& f : m_propias.fichas()) {
+        if (texto::plegar(f.app.nombre).find(buscado) != std::string::npos || paqueteDe(f.app.id).find(buscado) != std::string::npos)
             r.datos.insert(r.datos.begin() + long(puestas++), f.app);
     }
     return r;

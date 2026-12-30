@@ -57,7 +57,7 @@ void PaginaPropias::setFichas(const std::vector<FichaDto>& fichas)
         t->setLayoutHints(ancho());
         t->setMargins({18, 16, 18, 16});
         t->setSpacing(18);
-        t->addChild<IconoApp>(m_acciones.imagen, f.app.id, std::string(), 80, f.app.iconoTema);
+        t->addChild<IconoApp>(m_acciones.imagen, f.app.id, f.app.icono, 80, f.app.iconoTema);
         auto* textos = t->addChild<ui::Column>();
         textos->setLayoutHints(ancho());
         textos->setSpacing(4);
